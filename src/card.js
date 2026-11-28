@@ -6831,6 +6831,15 @@ class CameraGalleryCard extends LitElement {
     }
 
     if (this._isLiveActive()) {
+      // Live replaces the preview host. Clear playback so leaving Live can
+      // mount a new video even when the selected recording has not changed.
+      if (this._previewMediaKey) {
+        this._clearPreviewVideoHostPlayback();
+        this._stopGalleryProgressRaf();
+        this._galleryPlaying = false;
+        this._galleryCurrentTime = 0;
+        this._galleryDuration = 0;
+      }
       this._mountLiveCard();
     } else {
       this._syncPreviewPlaybackFromState();
