@@ -1139,14 +1139,7 @@ class CameraGalleryCard extends LitElement {
       return;
     }
 
-    const filteredAll = base.objFiltered.filter((x) => this._matchesTypeFilter(x.src));
-    const cap = (this.config?.max_media ?? DEFAULT_MAX_MEDIA);
-    const filteredBeforeCluster = filteredAll.slice(0, Math.min(cap, filteredAll.length));
-    // Mirror the render's view (cluster expansion injects members) so
-    // _selectedIndex resolves to the same slot — otherwise tapping a
-    // member updates the index but the player here sees a different
-    // list and plays the wrong (or no) clip.
-    const filtered = this._injectExpandedClusterMembers(filteredBeforeCluster);
+    const filtered = this._visibleGalleryItems(base.objFiltered);
 
     if (!filtered.length) {
       this._clearPreviewVideoHostPlayback();
@@ -5879,15 +5872,21 @@ class CameraGalleryCard extends LitElement {
     return this._pipeline.getBaseList();
   }
 
+  _visibleGalleryItems(items) {
+    const filtered = this._filterGalleryItems(items);
+    const cap = this.config?.max_media ?? DEFAULT_MAX_MEDIA;
+    return this._injectExpandedClusterMembers(filtered.slice(0, cap));
+  }
+
+  _filterGalleryItems(items) {
+    return items.filter((item) => this._matchesTypeFilter(item.src) &&
+      (!this._filterFavorites || this._favorites.has(item.src)));
+  }
+
   _currentFilteredItems() {
     const usingMediaSource = this.config?.source_mode === "media" || this.config?.source_mode === "combined";
     const base = this._computeBaseList();
-    const filteredAll = (base?.objFiltered || []).filter((x) =>
-      this._matchesTypeFilter(x.src) &&
-      (!this._filterFavorites || this._favorites.has(x.src))
-    );
-    const cap = (this.config?.max_media ?? DEFAULT_MAX_MEDIA);
-    const items = filteredAll.slice(0, Math.min(cap, filteredAll.length));
+    const items = this._visibleGalleryItems(base?.objFiltered || []);
     return { items, usingMediaSource };
   }
 
@@ -6758,13 +6757,8 @@ class CameraGalleryCard extends LitElement {
     const base = this._computeBaseList();
 
     if (base.rawItems.length) {
-      const filteredAll = base.objFiltered;
-
-      const cap = (this.config?.max_media ?? DEFAULT_MAX_MEDIA);
-      const filteredBeforeCluster = filteredAll.slice(0, Math.min(cap, filteredAll.length));
-      // Match the render's view so the resolve queue includes expanded
-      // cluster members — otherwise tapping a member sits on a skeleton.
-      const filtered = this._injectExpandedClusterMembers(filteredBeforeCluster);
+      const cap = this.config?.max_media ?? DEFAULT_MAX_MEDIA;
+      const filtered = this._visibleGalleryItems(base.objFiltered);
       const thumbRenderLimit = this._getThumbRenderLimit(cap, usingMediaSource);
 
       // Consume the `cgc_view=gallery` deep-link's one-shot flag the first
@@ -6935,20 +6929,9 @@ class CameraGalleryCard extends LitElement {
     const showTypeFilter = videoCount > 0 && imageCount > 0;
     if (!showTypeFilter) { this._filterVideo = false; this._filterImage = false; }
 
-    const filteredAll = objFiltered.filter((x) =>
-      this._matchesTypeFilter(x.src) &&
-      (!this._filterFavorites || this._favorites.has(x.src))
-    );
-
-    // While the first listing loads there are no items, but that isn't a
-    // "no results" state: keep the preview / thumbs skeletons instead.
-    const noResultsForFilter = !filteredAll.length && !galleryLoading;
-
-    const cap = (this.config?.max_media ?? DEFAULT_MAX_MEDIA);
-    const filteredBeforeCluster = noResultsForFilter
-      ? []
-      : filteredAll.slice(0, Math.min(cap, filteredAll.length));
-    const filtered = this._injectExpandedClusterMembers(filteredBeforeCluster);
+    const cap = this.config?.max_media ?? DEFAULT_MAX_MEDIA;
+    const filtered = this._visibleGalleryItems(objFiltered);
+    const noResultsForFilter = !filtered.length && !galleryLoading;
 
     if (!filtered.length) this._selectedIndex = 0;
     else if ((this._selectedIndex ?? 0) >= filtered.length)

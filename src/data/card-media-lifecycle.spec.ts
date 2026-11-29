@@ -76,6 +76,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("selects the visible favorite for preview playback with a one-item cap", () => {
+  card._hass = {};
+  card.config = { source_mode: "sensor", max_media: 1 };
+  const items = [{ src: "/local/first.jpg" }, { src: "/local/second.jpg" }];
+  card._pipeline.getBaseList = () => ({ rawItems: items, objFiltered: items });
+  card._favorites.toggle(items[1]!.src);
+  card._filterFavorites = true;
+  card._syncCurrentMedia = vi.fn();
+  card._syncPreviewPlaybackFromState();
+  expect(card._syncCurrentMedia).toHaveBeenCalledWith(items[1]!.src);
+  expect(card._currentFilteredItems().items).toEqual([items[1]]);
+});
+
 describe("real card listening/talkback lifecycle", () => {
   it("recovers existing receiver audio while remaining silent at every layer", () => {
     const writes: boolean[] = [];
