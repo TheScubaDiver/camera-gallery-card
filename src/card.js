@@ -5480,6 +5480,13 @@ class CameraGalleryCard extends LitElement {
   }
 
   _onThumbPointerDown(e, item) {
+    // A previous long-press / swipe may have left the click-suppression flag
+    // set: its release click went to the action sheet backdrop, not to this
+    // thumb, so nothing cleared it. Reset it on every new press (before the
+    // select-mode guard, so "Multiple delete" is covered too), otherwise the
+    // next real tap on a thumbnail is swallowed.
+    this._suppressNextThumbClick = false;
+
     if (this._selectMode) return;
     if (!item?.src) return;
     if (e?.button != null && e.button !== 0) return;
