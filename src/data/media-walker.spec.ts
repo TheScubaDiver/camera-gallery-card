@@ -131,6 +131,19 @@ describe("MediaSourceClient — basic state + load lifecycle", () => {
     expect(enrich).toHaveBeenCalledTimes(2);
   });
 
+  it("invalidate marks the list stale and drops cached folder listings", () => {
+    client.state.loadedAt = Date.now();
+    client.browseTtlCache.set("media-source://media_source/local/recordings", {
+      ts: Date.now(),
+      data: { title: "recordings", media_class: "directory", children: [] } as never,
+    });
+
+    client.invalidate();
+
+    expect(client.state.loadedAt).toBe(0);
+    expect(client.browseTtlCache.size).toBe(0);
+  });
+
   it("clearForNewRoots resets every state slot", () => {
     client.setList([
       { id: "media-source://x/clip.mp4", title: "x", cls: "video", mime: "video/mp4", thumb: "" },
