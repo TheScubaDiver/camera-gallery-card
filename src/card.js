@@ -6684,7 +6684,35 @@ class CameraGalleryCard extends LitElement {
     }
   }
 
+  /**
+   * Show the card's `position: fixed` overlays (image fullscreen viewer and
+   * thumbnail action sheet) in the browser top layer. A fixed element is
+   * positioned against the nearest ancestor with transform / filter /
+   * backdrop-filter / contain, so inside a nested card or pop-up it is
+   * clipped to that ancestor instead of covering the screen. Top-layer
+   * elements are rendered against the viewport regardless of ancestors.
+   * Manual popovers never light-dismiss, so an underlying pop-up stays open.
+   * The element leaves the top layer when Lit removes it from the DOM.
+   */
+  _promoteOverlaysToTopLayer() {
+    const root = this.renderRoot;
+    if (!root?.querySelectorAll) return;
+    const overlays = root.querySelectorAll(
+      ".img-fs-overlay, .thumb-menu-backdrop, .thumb-menu-sheet"
+    );
+    for (const el of overlays) {
+      if (el.hasAttribute("popover") || typeof el.showPopover !== "function") continue;
+      el.setAttribute("popover", "manual");
+      try {
+        el.showPopover();
+      } catch (_) {
+        el.removeAttribute("popover");
+      }
+    }
+  }
+
   updated(changedProps) {
+    this._promoteOverlaysToTopLayer();
     const dayChanged = changedProps.has("_selectedDay");
     const filterChanged = changedProps.has("_objectFilters");
 

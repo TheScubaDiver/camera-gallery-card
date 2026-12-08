@@ -2930,6 +2930,31 @@ export const cardStyles = css`
     box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34);
   }
 
+  /* Overlays promoted to the top layer via popover="manual": reset the
+     UA popover box (margin: auto, border, padding, fit-content size) so
+     they keep the geometry above. */
+  .img-fs-overlay[popover],
+  .thumb-menu-backdrop[popover],
+  .thumb-menu-sheet[popover] {
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    max-height: none;
+  }
+  .img-fs-overlay[popover],
+  .thumb-menu-backdrop[popover] {
+    border: 0;
+  }
+  .thumb-menu-backdrop[popover] {
+    width: 100%;
+    height: 100%;
+  }
+  .thumb-menu-sheet[popover] {
+    top: auto;
+    right: auto;
+    height: auto;
+  }
+
   .thumb-menu-handle {
     width: 42px;
     height: 5px;
