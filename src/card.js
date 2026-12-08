@@ -7578,7 +7578,7 @@ class CameraGalleryCard extends LitElement {
   }) {
     return html`
       <div class="timeline ${noResultsForFilter ? "timeline-empty" : ""}">
-        ${this._selectMode && (this._selectedSet?.size ?? 0)
+        ${this._selectMode
           ? html`
               <div class="bulkbar topbulk">
                 <div class="bulkbar-left">
@@ -7608,7 +7608,7 @@ class CameraGalleryCard extends LitElement {
                     class="bulkaction bulkdelete"
                     title="Delete"
                     aria-label="Delete"
-                    ?disabled=${!canDelete}
+                    ?disabled=${!canDelete || !this._selectedSet?.size}
                     @click=${async (e) => {
                       e.preventDefault();
                       e.stopPropagation();
