@@ -7636,7 +7636,13 @@ class CameraGalleryCard extends LitElement {
                   @scroll=${(e) => this._onThumbsScroll(e)}
                 >
                   ${thumbs.map((it) => {
-                    const isOn = it.i === idx && !isLive;
+                    // The "current item" look (full size and opacity) only means
+                    // something while a preview is shown next to the gallery. In
+                    // clean_mode the preview is hidden here, and while selecting
+                    // for bulk delete the selection tint is the only marker, so
+                    // every thumbnail gets the same look.
+                    const isOn =
+                      (it.i === idx && !isLive) || !!this.config?.clean_mode || this._selectMode;
                     const isSel = this._selectedSet?.has(it.src);
                     const isMs = usingMediaSource && isMediaSourceId(it.src);
                     const clusterMeta = isMs ? this._mediaClient?.getClusterMeta?.(it.src) : null;
