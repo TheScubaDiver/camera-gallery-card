@@ -5971,25 +5971,14 @@ class CameraGalleryCard extends LitElement {
         return;
       }
 
+      // Scroll by the on-screen distance between the thumb's centre and the
+      // strip's centre. A relative scroll means the same in LTR and RTL (where
+      // `scrollLeft` is 0 at the start edge and negative towards the end), and
+      // the browser limits it to the real ends of the list.
       const wrapRect = wrap.getBoundingClientRect();
       const btnRect = btn.getBoundingClientRect();
-
-      const currentScroll = wrap.scrollLeft;
-      const btnCenterInScrollSpace =
-        currentScroll + (btnRect.left - wrapRect.left) + btnRect.width / 2;
-
-      const target = btnCenterInScrollSpace - wrap.clientWidth / 2;
-      const max = Math.max(0, wrap.scrollWidth - wrap.clientWidth);
-      const clamped = Math.max(0, Math.min(max, target));
-
-      try {
-        wrap.scrollTo({
-          behavior: "smooth",
-          left: clamped,
-        });
-      } catch (_) {
-        wrap.scrollLeft = clamped;
-      }
+      const delta = btnRect.left + btnRect.width / 2 - (wrapRect.left + wrapRect.width / 2);
+      wrap.scrollBy({ left: delta, behavior: "smooth" });
     })();
   }
 
@@ -6521,8 +6510,8 @@ class CameraGalleryCard extends LitElement {
         this._thumbWheelRaf = null;
         const accumulated = this._thumbWheelAccum || 0;
         this._thumbWheelAccum = 0;
-        const maxSc = el.scrollWidth - el.clientWidth;
-        el.scrollLeft = Math.max(0, Math.min(maxSc, el.scrollLeft + accumulated));
+        // Relative scroll: the browser clamps it, in LTR and RTL alike.
+        el.scrollBy({ left: accumulated, behavior: "auto" });
       });
     }
   }
