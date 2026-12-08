@@ -429,9 +429,15 @@ export class MediaSourceClient {
     return true;
   }
 
-  /** Mark the cache as stale so the next `ensureLoaded` does a fresh load. */
+  /**
+   * Mark the cache as stale so the next `ensureLoaded` does a fresh load.
+   * Also drops the cached folder listings: otherwise the reload is served
+   * from `browseTtlCache` (up to 1h) and files added or removed since the
+   * last browse never show up until the page is reloaded.
+   */
   invalidate(): void {
     this.state.loadedAt = 0;
+    this.browseTtlCache.clear();
   }
 
   /**
