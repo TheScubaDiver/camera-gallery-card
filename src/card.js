@@ -1325,6 +1325,9 @@ class CameraGalleryCard extends LitElement {
       // harmless, but it spams the console on every quick thumb-to-thumb tap.
       if (video.src) {
         try { video.pause(); } catch (_) {}
+        // load() below drops the queued `pause` event, so reset the state here.
+        this._galleryPlaying = false;
+        this._stopGalleryProgressRaf();
         try { video.removeAttribute("src"); video.load(); } catch (_) {}
       }
 
@@ -1393,6 +1396,9 @@ class CameraGalleryCard extends LitElement {
       try {
         this._previewVideoEl.pause();
       } catch (_) {}
+      // load() below drops the queued `pause` event, so reset the state here.
+      this._galleryPlaying = false;
+      this._stopGalleryProgressRaf();
 
       this._previewVideoEl.removeAttribute("src");
       this._previewVideoEl.removeAttribute("poster");
