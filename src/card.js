@@ -7367,6 +7367,12 @@ class CameraGalleryCard extends LitElement {
     days,
     currentForNav,
   }) {
+    // The controls auto-hide only so they don't cover playback, so a paused
+    // (or not yet started) gallery video keeps them visible.
+    const galleryControlsVisible =
+      this._pillsVisible ||
+      this.config?.persistent_controls ||
+      (selectedIsVideo && !this._galleryPlaying);
     return showPreviewSection
       ? html`
           <div
@@ -7423,7 +7429,7 @@ class CameraGalleryCard extends LitElement {
             })() : html``}
             ${this._isHybridActive() ? this._renderHybridDrawer(filtered, days, currentForNav) : html``}
 
-            ${!noResultsForFilter && !isLive && this.config?.gallery_chevrons_enabled !== false && filtered.length > 1 && (this._pillsVisible || this.config?.persistent_controls) ? html`
+            ${!noResultsForFilter && !isLive && this.config?.gallery_chevrons_enabled !== false && filtered.length > 1 && galleryControlsVisible ? html`
               <div class="pnav">
                 <button class="pnavbtn left" ?disabled=${idx <= 0} @click=${(e) => { e.stopPropagation(); this._navPrev(); }}>
                   <ha-icon icon="mdi:chevron-left"></ha-icon>
@@ -7446,14 +7452,14 @@ class CameraGalleryCard extends LitElement {
             ` : html``}
 
             ${!isLive && !fixedMode && tsPosClass !== "hidden" ? html`
-              <div class="gallery-pills align-${this.config?.gallery_pills_align || "center"} ${tsPosClass} ${this._pillsVisible || this.config?.persistent_controls ? "visible" : ""}">
+              <div class="gallery-pills align-${this.config?.gallery_pills_align || "center"} ${tsPosClass} ${galleryControlsVisible ? "visible" : ""}">
                 ${galleryPillsRow}
               </div>
             ` : html``}
             ${!isLive && selectedIsVideo && selectedHasUrl && !noResultsForFilter ? (() => {
               const dur = this._galleryDuration || 0;
               const pct = dur > 0 ? Math.max(0, Math.min(100, (this._galleryCurrentTime / dur) * 100)) : 0;
-              const visible = this._pillsVisible || this.config?.persistent_controls;
+              const visible = galleryControlsVisible;
               const cur = formatVideoTime(this._galleryCurrentTime || 0);
               const durStr = dur > 0 ? formatVideoTime(dur) : "—:—";
               // Time read-out is in the pill catalog purely so it can be
