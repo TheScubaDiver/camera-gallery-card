@@ -568,6 +568,10 @@ export class PosterCacheClient {
       if (entry.url) this._blobUrls.revoke(entry.url);
       entry.url = null;
     }
+    // The cache holds the blob URLs just revoked. The card reuses this client
+    // after a reconnect, so drop them; the next render re-derives fresh URLs
+    // from the mirror (`_lsThumbGet`) without capturing again.
+    this._posterCache.clear();
   }
 
   // ─── Read-only accessors ──────────────────────────────────────────────
