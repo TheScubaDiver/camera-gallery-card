@@ -775,6 +775,37 @@ describe("dispose revokes every blob URL (no leak)", () => {
   });
 });
 
+describe("dispose then reuse (card re-attached to the DOM)", () => {
+  it("serves a fresh blob URL from the mirror, not the revoked one", async () => {
+    const factory = makeFakeBlobUrlFactory();
+    const cap = makeFakeCapture((): Promise<Blob> => Promise.resolve(fakeBlob()));
+    const client = new PosterCacheClient({
+      inputs: makeInputs(),
+      store: new FakePosterStore() as unknown as PosterStore,
+      capture: cap,
+      blobUrls: factory,
+    });
+    client.load(cfg());
+    client.enqueue("video-1.mp4");
+    await new Promise((r) => setTimeout(r, 0));
+    const before = client.getPosterUrl("video-1.mp4");
+    expect(before).toBeTruthy();
+
+    client.dispose();
+    expect(factory.revoked).toContain(before);
+    expect(client.getPosterUrl("video-1.mp4")).toBeUndefined();
+
+    client.enqueue("video-1.mp4");
+    await new Promise((r) => setTimeout(r, 0));
+    const after = client.getPosterUrl("video-1.mp4");
+    expect(after).toBeTruthy();
+    expect(after).not.toBe(before);
+    expect(factory.live.has(after as string)).toBe(true);
+    // Re-derived from the mirror: no second capture.
+    expect(cap.calls.length).toBe(1);
+  });
+});
+
 // ─── reset() + load() semantics ───────────────────────────────────────
 
 describe("reset aborts in-flight captures (audit A17)", () => {
