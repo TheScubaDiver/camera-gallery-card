@@ -94,6 +94,7 @@ The card extracts timestamps from a single configurable pattern, `path_datetime_
 | HH    | 2-digit hour (24h)                                              |
 | mm    | 2-digit minute                                                  |
 | ss    | 2-digit second                                                  |
+| SSS   | 3-digit millisecond (matched, but not used for sorting)         |
 | X     | 10-digit Unix timestamp in seconds (decoded to local time)      |
 | x     | 13-digit Unix timestamp in milliseconds (decoded to local time) |
 

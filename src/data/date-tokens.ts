@@ -8,7 +8,16 @@
 import { YEAR_2DIGIT_PIVOT } from "../const";
 
 export type DateField =
-  "year" | "year2" | "month" | "day" | "hour" | "minute" | "second" | "epochSec" | "epochMs";
+  | "year"
+  | "year2"
+  | "month"
+  | "day"
+  | "hour"
+  | "minute"
+  | "second"
+  | "millisecond"
+  | "epochSec"
+  | "epochMs";
 
 export interface PartialDateFields {
   year?: number;
@@ -24,7 +33,11 @@ export interface PartialDateFields {
  * `X` / `x` mirror the moment.js / dayjs / luxon convention: `X` = Unix seconds
  * (10 digits), `x` = Unix milliseconds (13 digits). Captured numbers are
  * decoded to local-time year/month/day/hour/minute/second by `fillField`, so
- * downstream merge / build code never sees an `epoch*` field. */
+ * downstream merge / build code never sees an `epoch*` field.
+ *
+ * `SSS` = 3-digit milliseconds (e.g. Shelly cameras: `MOV_20261208_120105621`).
+ * It is matched so the parser can walk past it, but its value is discarded:
+ * timestamps are second-resolution. */
 const TOKEN_SPECS = {
   YYYY: { field: "year", digits: 4 },
   YY: { field: "year2", digits: 2 },
@@ -33,6 +46,7 @@ const TOKEN_SPECS = {
   HH: { field: "hour", digits: 2 },
   mm: { field: "minute", digits: 2 },
   ss: { field: "second", digits: 2 },
+  SSS: { field: "millisecond", digits: 3 },
   X: { field: "epochSec", digits: 10 },
   x: { field: "epochMs", digits: 13 },
 } as const satisfies Record<string, { field: DateField; digits: number }>;
@@ -42,7 +56,7 @@ type TokenName = keyof typeof TOKEN_SPECS;
 // Longest tokens first so the alternation greedily matches `YYYY` before `YY`.
 // Single-char tokens last; left-to-right alternation order is what `TOKEN_RE.exec`
 // relies on for unambiguous tokenization.
-const TOKEN_RE = /(YYYY|YY|MM|DD|HH|mm|ss|X|x)/g;
+const TOKEN_RE = /(YYYY|YY|MM|DD|HH|mm|SSS|ss|X|x)/g;
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function buildFilenameDateRegex(
@@ -80,7 +94,10 @@ export function buildFilenameDateRegex(
 export function fillField(out: PartialDateFields, field: DateField, raw: string): void {
   const n = Number(raw);
   if (!Number.isFinite(n)) return;
-  if (field === "year") {
+  if (field === "millisecond") {
+    // Sub-second precision is not used; the token only anchors the match.
+    return;
+  } else if (field === "year") {
     if (out.year === undefined) out.year = n;
   } else if (field === "year2") {
     if (out.year === undefined) out.year = YEAR_2DIGIT_PIVOT + n;
