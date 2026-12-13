@@ -43,6 +43,28 @@ describe("thumbItemPath", () => {
   });
 });
 
+describe("thumbItemPath with media_dirs", () => {
+  it("maps a configured media dir", () => {
+    expect(
+      thumbItemPath("media-source://media_source/security/cam/clip.mp4", {
+        security: "/media/security/",
+      })
+    ).toBe("/media/security/cam/clip.mp4");
+  });
+
+  it("can override the local root", () => {
+    expect(thumbItemPath("media-source://media_source/local/a.jpg", { local: "/share" })).toBe(
+      "/share/a.jpg"
+    );
+  });
+
+  it("ignores roots that aren't absolute", () => {
+    expect(
+      thumbItemPath("media-source://media_source/security/a.jpg", { security: "media/x" })
+    ).toBe("");
+  });
+});
+
 describe("thumbItemFilename", () => {
   it("takes the decoded last segment without query or hash", () => {
     expect(thumbItemFilename("media-source://media_source/local/cam/My%20Clip.mp4")).toBe(

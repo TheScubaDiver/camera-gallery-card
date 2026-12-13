@@ -106,12 +106,12 @@ thumb_actions:
 
 Placeholders, usable in any string inside `data` and `target`:
 
-| Placeholder  | Value                                                                                                                                                                                                                                               |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{path}`     | Filesystem path on the HA host, when the card can derive it: `media-source://media_source/local/…` becomes `/media/…`, and `/local/…` becomes `/config/www/…`. Empty for other media folders and for integration sources such as Frigate or Reolink |
-| `{media_id}` | The item's own id: the `media-source://…` URI, or the sensor file path                                                                                                                                                                              |
-| `{url}`      | A URL the browser can open. For media-source items this is a signed, short-lived URL                                                                                                                                                                |
-| `{filename}` | The file name, e.g. `clip_2026-06-12_12-00-00.mp4`                                                                                                                                                                                                  |
+| Placeholder  | Value                                                                                                                                                                                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{path}`     | Filesystem path on the HA host, when the card can derive it: `media-source://media_source/local/…` becomes `/media/…`, and `/local/…` becomes `/config/www/…`. Other media folders map through the card's [`media_dirs`](#media-folders-other-than-local--media_dirs). Empty for unmapped folders and for integration sources such as Frigate or Reolink |
+| `{media_id}` | The item's own id: the `media-source://…` URI, or the sensor file path                                                                                                                                                                                                                                                                                   |
+| `{url}`      | A URL the browser can open. For media-source items this is a signed, short-lived URL                                                                                                                                                                                                                                                                     |
+| `{filename}` | The file name, e.g. `clip_2026-06-12_12-00-00.mp4`                                                                                                                                                                                                                                                                                                       |
 
 The placeholders use single braces, so they never clash with `{{ }}` templates inside your script. A script receives the values as variables, for example:
 
@@ -131,7 +131,7 @@ shell_command:
 ```
 
 > [!NOTE]
-> If your media lives in a folder you added under `media_dirs` (anything other than `local`), the card can't see where that folder is on disk, so `{path}` stays empty. Pass `{media_id}` instead and map it to a path in your script.
+> If your media lives in a folder you added under `media_dirs` (anything other than `local`), the card can't see where that folder is on disk. Add the same mapping to the card's [`media_dirs`](#media-folders-other-than-local--media_dirs); without it `{path}` stays empty, and you can pass `{media_id}` and map it in your script instead.
 
 ---
 
@@ -139,19 +139,70 @@ shell_command:
 
 The card supports two independent delete paths. Configure either or both — they're complementary:
 
-### Sensor file delete (shell_command)
+### File delete (sensor files and media folders)
 
-For sensor mode items (and combined-mode sensor-backed items). Add a `shell_command` to your `configuration.yaml`:
+One service, `delete_service`, deletes files from both the file sensor and media folders. Which path it gets:
+
+| Item                                        | Path sent                   |
+| ------------------------------------------- | --------------------------- |
+| Sensor file (`/local/…` or `/config/www/…`) | `/config/www/…`             |
+| `media-source://media_source/local/…`       | `/media/…`                  |
+| `media-source://media_source/<dir>/…`       | the `media_dirs` root + `…` |
+
+Integration sources (Frigate, Reolink) have no file path — use the Frigate delete below for Frigate.
+
+#### Option A: delete.file (recommended for media folders)
+
+Install [delete-file-home-assistant](https://github.com/chomupashchuk/delete-file-home-assistant), add `delete:` to `configuration.yaml` and restart.
+
+In the card editor: **Advanced → Delete services → Files** → pick `delete.file`. The editor fills in the payload for you:
+
+```yaml
+delete_service: delete.file
+delete_service_data:
+  file: "{path}"
+```
+
+#### Option B: shell_command
 
 ```yaml
 shell_command:
   gallery_delete: 'rm -f "{{ path }}"'
 ```
 
-Then in the card editor: **Advanced → Delete services → File sensor** → pick `shell_command.gallery_delete`.
+Then in the card editor: **Advanced → Delete services → Files** → pick `shell_command.gallery_delete`.
+
+#### Service payload — `delete_service_data`
+
+The data sent to `delete_service`. Defaults to `{ path: "{path}" }`. Uses the same placeholders as [custom menu actions](#custom-menu-actions): `{path}`, `{filename}`, `{media_id}`, `{url}`. Non-string values pass through as-is:
+
+```yaml
+delete_service: delete.file
+delete_service_data:
+  file: "{path}"
+  no_warn: true
+```
+
+#### Media folders other than `local` — `media_dirs`
+
+If you set extra folders under `homeassistant: media_dirs:` in `configuration.yaml`, give the card the same mapping so it can find the files on disk:
+
+```yaml
+# configuration.yaml
+homeassistant:
+  media_dirs:
+    local: /media
+    recordings: /media/frigate
+
+# card
+media_dirs:
+  recordings: /media/frigate
+```
+
+`local` maps to `/media` by default. `media_dirs` also feeds the `{path}` placeholder in custom menu actions.
 
 > [!NOTE]
-> Sensor delete is path-based. The path must start with `/config/www/` (or resolve from `/local/`). Media-source URIs without a filesystem mapping can't use this path.
+> File delete is path-based. The card only calls the service for paths under `/config/www/` or a media-dir root, and never for paths containing `..`. Media folders with no mapping show no delete button.
 
 ### Frigate clip delete (rest_command)
 
@@ -170,7 +221,7 @@ Then in the card editor: **Advanced → Delete services → Frigate** → pick `
 > Frigate's DELETE event endpoint wipes the clip, snapshot, and thumbnail in one call. The card hides paired items together after a successful delete.
 
 > [!WARNING]
-> The variable names in your `shell_command` and `rest_command` templates **must stay exactly as shown**. The card passes `{{ path }}` to the sensor delete service, and `{{ event_id }}` plus `{{ camera }}` to the Frigate delete service (so you can template `{{ camera }}` into the URL if your Frigate setup needs it). Renaming any of these (e.g. `{{ path }}` → `{{ filepath }}`) silently breaks the call. After editing `configuration.yaml`, restart Home Assistant (or reload YAML via _Developer Tools → YAML_).
+> The variable names in your `shell_command` and `rest_command` templates **must stay exactly as shown**. The card passes `{{ path }}` to the file delete service (unless you change it with `delete_service_data`), and `{{ event_id }}` plus `{{ camera }}` to the Frigate delete service (so you can template `{{ camera }}` into the URL if your Frigate setup needs it). Renaming any of these (e.g. `{{ path }}` → `{{ filepath }}`) silently breaks the call. After editing `configuration.yaml`, restart Home Assistant (or reload YAML via _Developer Tools → YAML_).
 
 ### Confirmation & bulk
 

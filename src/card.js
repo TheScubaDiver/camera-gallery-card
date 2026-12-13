@@ -5380,7 +5380,7 @@ class CameraGalleryCard extends LitElement {
   // Runs one user-defined `thumb_actions` entry for `item`, with `url` the
   // item's resolved (browser-reachable) URL. See src/data/thumb-actions.ts.
   async _runCustomThumbAction(cfg, item, url) {
-    const call = buildThumbActionCall(cfg, thumbActionContext(item.src, url));
+    const call = buildThumbActionCall(cfg, thumbActionContext(item.src, url, this.config?.media_dirs));
     if (!call || !this._hass) return;
 
     const confirmText = thumbActionConfirmText(cfg);

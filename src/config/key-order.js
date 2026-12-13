@@ -10,6 +10,7 @@ export const CGC_CONFIG_KEY_ORDER = [
   "source_mode",
   "entities",
   "media_sources",
+  "media_dirs",
   "frigate_url",
   "path_datetime_format",
   "max_media",
@@ -102,6 +103,7 @@ export const CGC_CONFIG_KEY_ORDER = [
   "allow_bulk_delete",
   "delete_confirm",
   "delete_service",
+  "delete_service_data",
   "frigate_delete_service",
   // ─── Thumbnail menu ───
   "thumb_actions",

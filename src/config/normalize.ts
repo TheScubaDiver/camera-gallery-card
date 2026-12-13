@@ -14,7 +14,7 @@
  *     ▼
  *   create(migrated, struct)     shape + range + enum validation, defaults.
  *     │
- *     ├── applyCrossFieldRules() source-mode auto-inference, delete gating,
+ *     ├── applyCrossFieldRules() source-mode auto-inference,
  *     │                          datetime-format requirement, …
  *     ▼
  *   { config: CameraGalleryCardConfig, customIcons }
@@ -228,6 +228,8 @@ export interface InputConfig {
   allow_bulk_delete?: boolean;
   delete_confirm?: boolean;
   delete_service?: string;
+  delete_service_data?: Record<string, unknown>;
+  media_dirs?: Record<string, string>;
 
   // ─── Thumbnail menu ────────────────────────────────────────
   thumb_actions?: {
@@ -892,23 +894,6 @@ function inferSourceMode(
 }
 
 /**
- * Apply mode-aware delete gating: pure `media` mode can't delete (URIs
- * aren't filesystem paths), so the delete_service is cleared and the
- * bulk-select UI is suppressed. Other modes rely on `delete_service`
- * being empty to disable delete — no separate flag needed.
- */
-function applyDeleteGating(config: CameraGalleryCardConfig): CameraGalleryCardConfig {
-  if (config.source_mode === "media") {
-    return {
-      ...config,
-      allow_bulk_delete: false,
-      delete_service: "",
-    };
-  }
-  return config;
-}
-
-/**
  * True when `live_enabled` is on and at least one live camera or stream is
  * wired up, with no sensor/media source configured. Used by
  * `assertRequiredFields` to allow a kiosk-style live-only card without
@@ -1021,7 +1006,6 @@ export function normalizeConfig(raw: unknown): NormalizedConfig {
     ...validated,
     source_mode: inferSourceMode(explicitSourceMode, validated),
   };
-  validated = applyDeleteGating(validated);
 
   assertRequiredFields(validated);
 

@@ -1,37 +1,54 @@
 /**
- * Pure helpers for the configured `delete_service` shell-command flow.
+ * Pure helpers for the configured delete services.
  *
  * Two functions, no class:
  *   - {@link canDeleteItem} — gate that the render path uses to
  *     enable/disable the trash icon on a thumb.
- *   - {@link deleteItem} — invokes `hass.callService(domain, service, { path })`
- *     for the configured delete service after path-prefix validation.
+ *   - {@link deleteItem} — invokes the configured delete service for an
+ *     item after path validation.
  *
  * Why pure helpers and not a `DeleteServiceClient` class: the only
  * "state" they need (the source-entity map for combined-mode delete
  * eligibility) lives on `SensorSourceClient`. Threading a getter through
  * the args is simpler than a third client.
  *
- * Audit C4: combined-mode deletion only flows through the sensor's
- * delete service. A media-source URI in combined mode is intentionally
- * not deletable — that's a property the gate enforces, not a bug. If a
- * future PR adds media-source deletion, this file is the seam.
+ * File delete (`delete_service`) covers two kinds of item:
+ *   - **sensor items** — `/local/…` or `/config/www/…`, mapped to
+ *     `/config/www/…` (the original shell-command flow);
+ *   - **media-source items** — `media-source://media_source/<dir>/…`,
+ *     mapped through `media_dirs` (`local` → `/media`). See `media-path.ts`.
+ *
+ * The service payload is `delete_service_data` with the thumb-action
+ * placeholders (`{path}`, `{filename}`, `{media_id}`, `{url}`) filled in.
+ * It defaults to `{ path: "{path}" }`, the original shell-command shape;
+ * `delete.file` (delete-file-home-assistant) takes `{ file: "{path}" }`.
  */
 
 import { DELETE_PREFIX_NORMALIZED } from "../const";
 import type { CameraGalleryCardConfig } from "../config/normalize";
 import type { HomeAssistant } from "../types/hass";
 import { frigateEventIdFromSrc, isFrigateRoot } from "../util/frigate";
+import { effectiveMediaDirs, mediaSourceFsPath } from "./media-path";
 import { parseServiceParts, toFsPath } from "./sensor-source";
+import { fillThumbActionPlaceholders, thumbActionContext } from "./thumb-actions";
+
+/** Payload sent to `delete_service` when `delete_service_data` is unset. */
+export const DEFAULT_DELETE_SERVICE_DATA: Readonly<Record<string, string>> = Object.freeze({
+  path: "{path}",
+});
+
+/** Config fields read by the gate. `delete_service_data` / `media_dirs` are optional. */
+type DeleteConfig = Pick<
+  CameraGalleryCardConfig,
+  "source_mode" | "delete_service" | "frigate_delete_service"
+> &
+  Partial<Pick<CameraGalleryCardConfig, "delete_service_data" | "media_dirs">>;
 
 export interface CanDeleteArgs {
   /** The src field from a CardItem. */
   src: string | undefined;
-  /** Normalized config — only the fields below are read. */
-  config: Pick<
-    CameraGalleryCardConfig,
-    "source_mode" | "delete_service" | "frigate_delete_service"
-  > | null;
+  /** Normalized config — only the fields above are read. */
+  config: DeleteConfig | null;
   /** From `SensorSourceClient.getSrcEntityMap()`. Required for combined-mode gate. */
   srcEntityMap: ReadonlyMap<string, string>;
 }
@@ -52,33 +69,84 @@ function isFrigateDeleteEligible(
   return parseServiceParts(config?.frigate_delete_service) !== null;
 }
 
+/** `true` when any path segment is `..` or `.` — never passed to a service. */
+function hasDotSegment(fsPath: string): boolean {
+  return fsPath.split("/").some((seg) => seg === ".." || seg === ".");
+}
+
+/**
+ * Filesystem path the file-delete service should receive for `src`, or
+ * `""` when the item isn't file-deletable in the current mode. The result
+ * always sits under an allowed root (`/config/www/` for sensor items, a
+ * `media_dirs` root for media-source items) and contains no `.`/`..`
+ * segments, so a malformed `src` can't reach an arbitrary path.
+ */
+export function resolveDeletePath(args: CanDeleteArgs): string {
+  const { src, config, srcEntityMap } = args;
+  if (!src) return "";
+  const mode = config?.source_mode;
+
+  let fsPath: string;
+  let roots: string[];
+
+  if (src.startsWith("media-source://")) {
+    if (mode !== "media" && mode !== "combined") return "";
+    fsPath = mediaSourceFsPath(src, config?.media_dirs);
+    roots = Array.from(effectiveMediaDirs(config?.media_dirs).values());
+  } else {
+    if (mode !== "sensor" && mode !== "combined") return "";
+    if (mode === "combined" && !srcEntityMap.has(src)) return "";
+    fsPath = toFsPath(src);
+    roots = [DELETE_PREFIX_NORMALIZED];
+  }
+
+  if (!fsPath || hasDotSegment(fsPath)) return "";
+  const underRoot = roots.some((root) => {
+    const r = root.endsWith("/") ? root : root + "/";
+    return fsPath.startsWith(r) && fsPath.length > r.length;
+  });
+  return underRoot ? fsPath : "";
+}
+
 /**
  * Return `true` iff the thumb's trash icon should appear:
- *   - sensor item: mode is `sensor` or `combined` (with sensor-backed src)
- *     and `delete_service` parses.
+ *   - file item (sensor or media-source): `delete_service` parses and the
+ *     item resolves to an allowed path (see {@link resolveDeletePath}).
  *   - Frigate event item (any mode): `frigate_delete_service` is configured.
- *     The two paths are independent — a setup can have only-sensor-delete,
+ *     The two paths are independent — a setup can have only-file-delete,
  *     only-Frigate-delete, or both.
  */
 export function canDeleteItem(args: CanDeleteArgs): boolean {
-  const { src, config, srcEntityMap } = args;
+  const { src, config } = args;
   if (!src) return false;
   // Frigate path — works in any mode where the item is a Frigate event.
   if (isFrigateDeleteEligible(src, config)) return true;
-  // Sensor / combined-sensor-backed path.
-  const mode = config?.source_mode;
-  if (mode !== "sensor" && mode !== "combined") return false;
-  if (mode === "combined" && !srcEntityMap.has(src)) return false;
-  return parseServiceParts(config?.delete_service) !== null;
+  if (parseServiceParts(config?.delete_service) === null) return false;
+  return resolveDeletePath(args) !== "";
+}
+
+/**
+ * Build the `delete_service` payload for an item: `delete_service_data`
+ * (or {@link DEFAULT_DELETE_SERVICE_DATA}) with placeholders filled.
+ * `{path}` is always the validated `fsPath`.
+ */
+export function buildDeleteServiceData(
+  src: string,
+  fsPath: string,
+  config: Pick<DeleteConfig, "delete_service_data"> | null
+): Record<string, unknown> {
+  const template =
+    config?.delete_service_data && Object.keys(config.delete_service_data).length > 0
+      ? config.delete_service_data
+      : DEFAULT_DELETE_SERVICE_DATA;
+  const ctx = { ...thumbActionContext(src), path: fsPath };
+  return fillThumbActionPlaceholders(template, ctx) as Record<string, unknown>;
 }
 
 export interface DeleteItemArgs {
   hass: HomeAssistant | null;
   src: string;
-  config: Pick<
-    CameraGalleryCardConfig,
-    "source_mode" | "delete_service" | "frigate_delete_service" | "delete_confirm"
-  > | null;
+  config: (DeleteConfig & Pick<CameraGalleryCardConfig, "delete_confirm">) | null;
   srcEntityMap: ReadonlyMap<string, string>;
   /** Confirm prompt; defaults to `window.confirm`. Inject for tests. */
   confirm?: (message: string) => boolean;
@@ -92,14 +160,12 @@ export interface DeleteItemArgs {
  *      Frigate's `DELETE /api/events/<id>` endpoint via HA (no CORS,
  *      no `frigate_url` required).
  *
- *   2. **Sensor / combined-sensor item** — calls `delete_service` with
- *      `{ path }` (the legacy shell-command flow). The path-prefix gate
- *      (`fsPath.startsWith(DELETE_PREFIX_NORMALIZED)`) prevents a
- *      malformed `src` from passing an arbitrary filesystem path to
- *      the user's shell command.
+ *   2. **File item** (sensor or media-source) — calls `delete_service`
+ *      with the filled `delete_service_data` template. The path gate in
+ *      {@link resolveDeletePath} runs first.
  *
  * Returns `true` on success, `false` on any gate failure (mode wrong,
- * prefix mismatch, user cancelled, callService threw).
+ * path rejected, user cancelled, callService threw).
  */
 export async function deleteItem(args: DeleteItemArgs): Promise<boolean> {
   const { hass, src, config, srcEntityMap, confirm = defaultConfirm } = args;
@@ -107,7 +173,7 @@ export async function deleteItem(args: DeleteItemArgs): Promise<boolean> {
   if (!canDeleteItem({ src, config, srcEntityMap })) return false;
 
   // Frigate dispatch wins when the URI is a Frigate event AND the
-  // service is configured — leaves the sensor path alone in combined
+  // service is configured — leaves the file path alone in combined
   // setups for non-Frigate items.
   if (isFrigateDeleteEligible(src, config)) {
     const sp = parseServiceParts(config?.frigate_delete_service);
@@ -129,19 +195,19 @@ export async function deleteItem(args: DeleteItemArgs): Promise<boolean> {
     }
   }
 
-  // Sensor / combined-sensor path.
+  // File path (sensor / media-source).
   const sp = parseServiceParts(config?.delete_service);
   if (!sp) return false;
 
-  const fsPath = toFsPath(src);
-  if (!fsPath || !fsPath.startsWith(DELETE_PREFIX_NORMALIZED)) return false;
+  const fsPath = resolveDeletePath({ src, config, srcEntityMap });
+  if (!fsPath) return false;
 
   if (config?.delete_confirm) {
     if (!confirm("Are you sure you want to delete this file?")) return false;
   }
 
   try {
-    await hass.callService(sp.domain, sp.service, { path: fsPath });
+    await hass.callService(sp.domain, sp.service, buildDeleteServiceData(src, fsPath, config));
     return true;
   } catch {
     return false;
