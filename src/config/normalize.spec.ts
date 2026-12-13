@@ -363,15 +363,28 @@ describe("Live-only mode (issue #169)", () => {
 });
 
 describe("Delete gating", () => {
-  it("media mode clears delete_service and forces bulk OFF", () => {
+  it("media mode keeps delete_service and bulk delete (media-source file delete)", () => {
     const { config } = normalizeConfig({
       source_mode: "media",
-      media_sources: ["frigate/x"],
+      media_sources: ["media-source://media_source/local/cam"],
       path_datetime_format: "YYYY-MM-DD",
-      delete_service: "shell.delete_file",
+      delete_service: "delete.file",
+      delete_service_data: { file: "{path}" },
+      media_dirs: { recordings: "/media/frigate" },
     });
-    expect(config.allow_bulk_delete).toBe(false);
-    expect(config.delete_service).toBe("");
+    expect(config.allow_bulk_delete).toBe(true);
+    expect(config.delete_service).toBe("delete.file");
+    expect(config.delete_service_data).toEqual({ file: "{path}" });
+    expect(config.media_dirs).toEqual({ recordings: "/media/frigate" });
+  });
+
+  it("rejects an empty media_dirs root", () => {
+    expect(() =>
+      normalizeConfig({
+        ...minimalSensor,
+        media_dirs: { recordings: "" },
+      })
+    ).toThrow();
   });
 
   it("sensor mode keeps a valid delete_service intact", () => {

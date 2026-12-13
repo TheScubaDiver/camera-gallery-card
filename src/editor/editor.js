@@ -31,6 +31,7 @@ import {
   AVAILABLE_OBJECT_FILTERS,
   DEFAULT_AUTOMUTED,
   DEFAULT_AUTOPLAY,
+  DELETE_FILE_SERVICE_DATA,
   DEFAULT_LIVE_AUTO_MUTED,
   DEFAULT_LIVE_GRID_EMPHASIS,
   DEFAULT_THUMBNAIL_FRAME_PCT,
@@ -1677,10 +1678,25 @@ class CameraGalleryCardEditor extends HTMLElement {
     const deleteOk =
       !deleteService || /^[a-z0-9_]+\.[a-z0-9_]+$/i.test(deleteService);
 
+    // `delete.file` from delete-file-home-assistant — works for media
+    // folders (`/media/…`) as well as `/config/www/…`.
+    const deleteFileSvc = allServices.delete?.file ? ["delete.file"] : [];
+
     const deleteChoices = (() => {
-      const set = new Set(shellCmds);
+      const set = new Set([...shellCmds, ...deleteFileSvc]);
       if (deleteService) set.add(deleteService);
       return Array.from(set).sort((a, b) => a.localeCompare(b));
+    })();
+
+    const deleteDataHint = (() => {
+      const data =
+        c.delete_service_data && typeof c.delete_service_data === "object" &&
+        Object.keys(c.delete_service_data).length
+          ? c.delete_service_data
+          : { path: "{path}" };
+      return Object.entries(data)
+        .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
+        .join(", ");
     })();
 
     const frigateDeleteService = String(c.frigate_delete_service || "").trim();
@@ -1870,6 +1886,7 @@ class CameraGalleryCardEditor extends HTMLElement {
       v2ExpandToggle,
       v2Collapsible,
       deleteService,
+      deleteDataHint,
       frigateDeleteService,
     });
 
@@ -2465,16 +2482,34 @@ class CameraGalleryCardEditor extends HTMLElement {
 
     const commitDeleteService = () => {
       const v = String(delserviceEl?.value || "").trim();
+      const next = { ...this._config };
+
+      // `delete.file` takes `file:`, not the card's default `path:`. Fill the
+      // payload in when it's picked, and drop it again when switching away —
+      // but only if it's still the value we filled in (never a user's own).
+      const curData = next.delete_service_data;
+      const isAutoData =
+        curData && typeof curData === "object" &&
+        JSON.stringify(curData) === JSON.stringify(DELETE_FILE_SERVICE_DATA);
+      const hasOwnData =
+        curData && typeof curData === "object" && Object.keys(curData).length > 0 && !isAutoData;
 
       if (!v) {
-        const next = { ...this._config };
         delete next.delete_service;
         delete next.preview_close_on_tap;
+        if (isAutoData) delete next.delete_service_data;
         this._commit(next, { render: true });
         return;
       }
 
-      this._set("delete_service", v);
+      next.delete_service = v;
+      delete next.shell_command; // legacy alias, same as _set()
+      if (v === "delete.file") {
+        if (!hasOwnData) next.delete_service_data = { ...DELETE_FILE_SERVICE_DATA };
+      } else if (isAutoData) {
+        delete next.delete_service_data;
+      }
+      this._commit(next, { render: true });
     };
 
     delserviceEl?.addEventListener("change", commitDeleteService, _sig);
@@ -5576,6 +5611,7 @@ class CameraGalleryCardEditor extends HTMLElement {
     v2ExpandToggle,
     v2Collapsible,
     deleteService,
+    deleteDataHint,
     frigateDeleteService,
   }) {
     const parsingBody = `
@@ -5601,10 +5637,10 @@ class CameraGalleryCardEditor extends HTMLElement {
         <div class="row">
           <div class="desc">Home Assistant service calls invoked when a clip is deleted. Required if you want the trash button to actually remove files.</div>
         </div>
-        <div class="row ${mediaModeOn ? "row-disabled" : ""}">
-          <div class="lbl">File sensor <span style="font-weight:400;color:var(--ed-text2);font-size:0.85em;">— used in file-sensor / combined mode</span></div>
+        <div class="row">
+          <div class="lbl">Files <span style="font-weight:400;color:var(--ed-text2);font-size:0.85em;">— file-sensor files and media folders</span></div>
           <div class="selectwrap" style="margin-top:4px;">
-            <select class="select ${deleteOk ? "" : "invalid"}" id="delservice" ${mediaModeOn ? "disabled" : ""}>
+            <select class="select ${deleteOk ? "" : "invalid"}" id="delservice">
               ${
               deleteChoices.length
                 ? `<option value=""></option>` +
@@ -5616,11 +5652,12 @@ class CameraGalleryCardEditor extends HTMLElement {
                         }>${id}</option>`
                     )
                     .join("")
-                : `<option value="" selected>(no shell_command services found)</option>`
+                : `<option value="" selected>(no shell_command or delete.file services found)</option>`
             }
             </select>
             <span class="selarrow"></span>
           </div>
+          ${deleteService ? `<div class="desc" style="margin-top:4px;">Sends <code>${deleteDataHint.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</code> — change with <code>delete_service_data</code> in YAML. Media folders other than <code>local</code> need <code>media_dirs</code>.</div>` : ``}
         </div>
         ${hasFrigateConfig(c) ? `
         <div class="row">

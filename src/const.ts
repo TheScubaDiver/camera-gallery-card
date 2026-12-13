@@ -277,6 +277,14 @@ export const DELETE_PREFIX_NORMALIZED = ((): string => {
   return noMulti.endsWith("/") ? noMulti : noMulti + "/";
 })();
 export const DEFAULT_DELETE_SERVICE = "";
+/**
+ * `delete_service_data` the editor fills in when `delete.file`
+ * (delete-file-home-assistant) is picked: that service takes `file:`
+ * instead of the card's default `path:`.
+ */
+export const DELETE_FILE_SERVICE_DATA: Readonly<Record<string, string>> = Object.freeze({
+  file: "{path}",
+});
 export const DEFAULT_FRIGATE_API_LIMIT = 500;
 export const FRIGATE_API_RETRY_AFTER_MS = 5 * 60 * 1000;
 

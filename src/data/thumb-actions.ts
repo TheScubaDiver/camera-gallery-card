@@ -17,6 +17,7 @@
  * collide with Home Assistant `{{ }}` templates a script may use itself.
  */
 
+import { mediaSourceFsPath, type MediaDirs } from "./media-path";
 import { toFsPath } from "./sensor-source";
 
 /** One configured menu action, as validated by `structs.ts`. */
@@ -54,10 +55,6 @@ export const THUMB_ACTION_PLACEHOLDERS = ["media_id", "url", "path", "filename"]
 
 const PLACEHOLDER_RE = new RegExp(`\\{(${THUMB_ACTION_PLACEHOLDERS.join("|")})\\}`, "g");
 
-/** HA's default `local` media directory on every install type. */
-const LOCAL_MEDIA_PREFIX = "media-source://media_source/local/";
-const LOCAL_MEDIA_FS_ROOT = "/media/";
-
 function safeDecode(s: string): string {
   try {
     return decodeURIComponent(s);
@@ -69,21 +66,17 @@ function safeDecode(s: string): string {
 /**
  * Best-effort filesystem path for an item on the HA host.
  *
- * - `media-source://media_source/local/<p>` → `/media/<p>` (HA's default
- *   `local` media dir). Other `media_dirs` keys can't be mapped from the
- *   frontend, so they — and integration sources such as Frigate or Reolink —
- *   yield `""`; scripts can still use `{media_id}`.
+ * - `media-source://media_source/<dir>/<p>` → `<root>/<p>`, where `<root>`
+ *   comes from the card's `media_dirs` (`local` defaults to `/media`). See
+ *   `media-path.ts`. Unmapped dirs — and integration sources such as Frigate
+ *   or Reolink — yield `""`; scripts can still use `{media_id}`.
  * - `/local/…` URLs and `/config/www/…` paths → `/config/www/…` (the same
  *   mapping `delete_service` uses).
  */
-export function thumbItemPath(src: unknown): string {
+export function thumbItemPath(src: unknown, mediaDirs?: MediaDirs | null): string {
   const s = String(src ?? "").trim();
   if (!s) return "";
-  if (s.startsWith(LOCAL_MEDIA_PREFIX)) {
-    const rel = safeDecode(s.slice(LOCAL_MEDIA_PREFIX.length).split("?")[0] ?? "");
-    return rel ? LOCAL_MEDIA_FS_ROOT + rel.replace(/^\/+/, "") : "";
-  }
-  if (s.startsWith("media-source://")) return "";
+  if (s.startsWith("media-source://")) return mediaSourceFsPath(s, mediaDirs);
   return toFsPath(s);
 }
 
@@ -97,12 +90,16 @@ export function thumbItemFilename(src: unknown): string {
 }
 
 /** Build the placeholder context for an item. */
-export function thumbActionContext(src: unknown, resolvedUrl?: unknown): ThumbActionContext {
+export function thumbActionContext(
+  src: unknown,
+  resolvedUrl?: unknown,
+  mediaDirs?: MediaDirs | null
+): ThumbActionContext {
   const mediaId = String(src ?? "").trim();
   return {
     media_id: mediaId,
     url: String(resolvedUrl ?? "").trim() || mediaId,
-    path: thumbItemPath(mediaId),
+    path: thumbItemPath(mediaId, mediaDirs),
     filename: thumbItemFilename(mediaId),
   };
 }
