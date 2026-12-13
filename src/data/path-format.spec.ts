@@ -124,6 +124,26 @@ describe("matchPathTail — full-path matching", () => {
     });
   });
 
+  it("date folder + filename with milliseconds (Shelly camera, SSS token)", () => {
+    const fmt = parsePathFormat("YYYYMMDD/MOV_YYYYMMDD_HHmmssSSS")!;
+    const path =
+      "media-source://media_source/local/nfs-share/shellycamera/20261208/MOV_20261208_120105621.mp4";
+    expect(matchPathTail(path, fmt)).toEqual({
+      year: 2026,
+      month: 12,
+      day: 8,
+      hour: 12,
+      minute: 1,
+      second: 5,
+    });
+  });
+
+  it("without SSS, trailing milliseconds still fail the digit boundary", () => {
+    const fmt = parsePathFormat("YYYYMMDD/MOV_YYYYMMDD_HHmmss")!;
+    const path = "/x/20261208/MOV_20261208_120105621.mp4";
+    expect(matchPathTail(path, fmt)).toBeNull();
+  });
+
   it("layout A flat — full filename match with extension", () => {
     const fmt = parsePathFormat("RLC_YYYYMMDD_HHmmss.mp4")!;
     const fields = matchPathTail(

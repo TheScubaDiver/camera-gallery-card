@@ -32,13 +32,13 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 // X/x are full instants (Unix seconds / ms) — treat them like time tokens for
 // the file-vs-directory heuristic so extension-less formats like `X-X` route
 // to the leaf-filename branch instead of being parsed as a directory pattern.
-const TIME_TOKEN_RE = /HH|mm|ss|X|x/;
+const TIME_TOKEN_RE = /HH|mm|SSS|ss|X|x/;
 const FILE_EXT_RE = /\.[a-z0-9]{2,5}$/i;
 /** A trailing `.token` suffix on a leaf format (e.g. `HH.mm.ss-HH.mm.ss`
  * ends in `.ss`) trips `FILE_EXT_RE` into thinking the format has a literal
  * extension. Rule it out by checking the captured tail against the known
  * date-token names — if the "extension" *is* a token, it isn't an extension. */
-const TOKEN_NAMES = new Set(["YYYY", "YY", "MM", "DD", "HH", "mm", "ss", "X", "x"]);
+const TOKEN_NAMES = new Set(["YYYY", "YY", "MM", "DD", "HH", "mm", "SSS", "ss", "X", "x"]);
 function hasLiteralExtension(raw: string): boolean {
   const m = raw.match(FILE_EXT_RE);
   if (!m) return false;
